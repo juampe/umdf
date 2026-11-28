@@ -16,7 +16,10 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   ORT_VERSION: "1.31.1"
-  ORT_BASE: https://github.com/microsoft/onnxruntime/releases/download
+  # ONNX Runtime's GitHub releases are the historical source, but the
+  # `microsoft/onnxruntime` repository is no longer reachable (taken private
+  # for an investigation), so the official NuGet package is used instead.
+  ORT_NUGET: https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime
 
 jobs:
   build:
@@ -30,26 +33,22 @@ jobs:
             target: x86_64-unknown-linux-gnu
             name: linux-x86_64
             archive: tar.gz
-            ort_archive: onnxruntime-linux-x64-1.31.1.tgz
-            ort_root: onnxruntime-linux-x64-1.31.1
+            ort_rid: linux-x64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             name: windows-x86_64
             archive: zip
-            ort_archive: onnxruntime-win-x64-1.31.1.zip
-            ort_root: onnxruntime-win-x64-1.31.1
+            ort_rid: win-x64
           - os: macos-latest
             target: aarch64-apple-darwin
             name: macos-aarch64
             archive: tar.gz
-            ort_archive: onnxruntime-osx-arm64-1.31.1.tgz
-            ort_root: onnxruntime-osx-arm64-1.31.1
+            ort_rid: osx-arm64
           - os: macos-latest
             target: x86_64-apple-darwin
             name: macos-x86_64
             archive: tar.gz
-            ort_archive: ""
-            ort_root: ""
+            ort_rid: ""
 
     steps:
       - name: Checkout
@@ -81,26 +80,23 @@ jobs:
       - name: Download CPU ONNX Runtime
         shell: bash
         env:
-          ORT_ARCHIVE: ${{ matrix.ort_archive }}
-          ORT_ROOT: ${{ matrix.ort_root }}
+          ORT_RID: ${{ matrix.ort_rid }}
         run: |
           set -euo pipefail
-          if [ -n "${ORT_ARCHIVE}" ]; then
-            archive="$RUNNER_TEMP/${ORT_ARCHIVE}"
-            if ! curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 "${ORT_BASE}/v${ORT_VERSION}/${ORT_ARCHIVE}" -o "$archive"; then
+          if [ -n "${ORT_RID}" ]; then
+            archive="$RUNNER_TEMP/onnxruntime.zip"
+            url="${ORT_NUGET}/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg"
+            if ! curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 "$url" -o "$archive"; then
               echo "ONNX Runtime download failed" >&2
               exit 1
             fi
             mkdir -p "$RUNNER_TEMP/ort"
-            case "${ORT_ARCHIVE}" in
-              *.zip)
-                powershell -NoProfile -Command "Expand-Archive -LiteralPath '$archive' -DestinationPath '$RUNNER_TEMP/ort' -Force"
-                ;;
-              *)
-                tar -xzf "$archive" -C "$RUNNER_TEMP/ort"
-                ;;
-            esac
-            test -d "$RUNNER_TEMP/ort/${ORT_ROOT}/lib"
+            if [ "${RUNNER_OS}" = "Windows" ]; then
+              powershell -NoProfile -Command "Expand-Archive -LiteralPath '$archive' -DestinationPath '$RUNNER_TEMP/ort' -Force"
+            else
+              unzip -q -o "$archive" -d "$RUNNER_TEMP/ort"
+            fi
+            test -d "$RUNNER_TEMP/ort/runtimes/${ORT_RID}/native"
           fi
 
       - name: Package AI build
@@ -110,11 +106,11 @@ jobs:
           TARGET: ${{ matrix.target }}
           NAME: ${{ matrix.name }}
           ARCHIVE: ${{ matrix.archive }}
-          ORT_ROOT: ${{ matrix.ort_root }}
+          ORT_RID: ${{ matrix.ort_rid }}
         run: |
           set -euo pipefail
           out="umdf-${TAG}-${NAME}"
-          if [ -n "${ORT_ROOT}" ]; then ort="$RUNNER_TEMP/ort/${ORT_ROOT}"; ort_lib="$ort/lib"; else ort=""; ort_lib=""; fi
+          if [ -n "${ORT_RID}" ]; then ort="$RUNNER_TEMP/ort"; ort_lib="$ort/runtimes/${ORT_RID}/native"; else ort=""; ort_lib=""; fi
           mkdir -p "dist/${out}"
           if [ "${RUNNER_OS}" = "Windows" ]; then ext=".exe"; else ext=""; fi
           cp "target/${TARGET}/release/umdf${ext}" "dist/${out}/"
@@ -125,9 +121,9 @@ jobs:
             if [ -n "${ort_lib}" ]; then
               mkdir -p "dist/${out}/lib"
               if [ "${RUNNER_OS}" = "Windows" ]; then
-                cp "$ort/lib/onnxruntime.dll" "dist/${out}/lib/"
+                cp "$ort_lib/onnxruntime.dll" "dist/${out}/lib/"
               else
-                find "$ort/lib" -maxdepth 1 \
+                find "$ort_lib" -maxdepth 1 \
                   \( -name 'libonnxruntime*.so*' -o -name 'libonnxruntime*.dylib' \) \
                   -exec cp -a {} "dist/${out}/lib/" \;
               fi
@@ -194,24 +190,22 @@ jobs:
         run: cargo build --release --workspace --features embeddings
 
       - name: Download CPU ONNX Runtime
-        env:
-          ORT_ARCHIVE: onnxruntime-linux-x64-1.31.1.tgz
-          ORT_ROOT: onnxruntime-linux-x64-1.31.1
         run: |
           set -euo pipefail
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "${ORT_BASE}/v${ORT_VERSION}/${ORT_ARCHIVE}" -o "$RUNNER_TEMP/onnxruntime.tgz"
+          archive="$RUNNER_TEMP/onnxruntime.zip"
+          url="${ORT_NUGET}/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$url" -o "$archive"
           mkdir -p "$RUNNER_TEMP/ort"
-          tar -xzf "$RUNNER_TEMP/onnxruntime.tgz" -C "$RUNNER_TEMP/ort"
-          test -d "$RUNNER_TEMP/ort/${ORT_ROOT}/lib"
+          unzip -q -o "$archive" -d "$RUNNER_TEMP/ort"
+          test -d "$RUNNER_TEMP/ort/runtimes/linux-x64/native"
 
       - name: Build DEB, RPM and AppImage
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
-          ORT_ROOT: onnxruntime-linux-x64-1.31.1
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
-          ORT_LIB="$RUNNER_TEMP/ort/${ORT_ROOT}/lib"
+          ORT_LIB="$RUNNER_TEMP/ort/runtimes/linux-x64/native"
           packaging/build-deb.sh target/release "$ORT_LIB" dist "$VERSION"
           packaging/build-rpm.sh target/release "$ORT_LIB" dist "$VERSION"
           packaging/build-appimage.sh target/release "$ORT_LIB" dist "$VERSION"
@@ -252,7 +246,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $archive = Join-Path $env:RUNNER_TEMP "onnxruntime.zip"
-          Invoke-WebRequest -Uri "$env:ORT_BASE/v$env:ORT_VERSION/onnxruntime-win-x64-1.31.1.zip" -OutFile $archive -MaximumRetryCount 5 -RetryIntervalSec 2
+          $url = "$env:ORT_NUGET/$env:ORT_VERSION/microsoft.ml.onnxruntime.$env:ORT_VERSION.nupkg"
+          Invoke-WebRequest -Uri $url -OutFile $archive -MaximumRetryCount 5 -RetryIntervalSec 2
           Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $env:RUNNER_TEMP "ort") -Force
 
       - name: Install WiX Toolset
@@ -266,12 +261,12 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP "msi-stage"
           New-Item -ItemType Directory -Force -Path (Join-Path $stage "lib") | Out-Null
           Copy-Item target\release\umdf.exe, target\release\umdf-ui.exe $stage
-          Copy-Item "$env:RUNNER_TEMP\ort\onnxruntime-win-x64-1.31.1\lib\onnxruntime.dll" (Join-Path $stage "lib")
+          Copy-Item "$env:RUNNER_TEMP\ort\runtimes\win-x64\native\onnxruntime.dll" (Join-Path $stage "lib")
           Copy-Item README.md, LICENSE, THIRD_PARTY.md, THIRD_PARTY_LICENSES.md, CHANGELOG.md $stage
           Copy-Item assets\fonts\NOTO-COPYRIGHT.txt $stage
-          Copy-Item "$env:RUNNER_TEMP\ort\onnxruntime-win-x64-1.31.1\LICENSE" (Join-Path $stage "ONNXRUNTIME-LICENSE")
-          Copy-Item "$env:RUNNER_TEMP\ort\onnxruntime-win-x64-1.31.1\ThirdPartyNotices.txt" (Join-Path $stage "ONNXRUNTIME-THIRD-PARTY-NOTICES.txt")
-          Copy-Item "$env:RUNNER_TEMP\ort\onnxruntime-win-x64-1.31.1\Privacy.md" (Join-Path $stage "ONNXRUNTIME-PRIVACY.md")
+          Copy-Item "$env:RUNNER_TEMP\ort\LICENSE" (Join-Path $stage "ONNXRUNTIME-LICENSE")
+          Copy-Item "$env:RUNNER_TEMP\ort\ThirdPartyNotices.txt" (Join-Path $stage "ONNXRUNTIME-THIRD-PARTY-NOTICES.txt")
+          Copy-Item "$env:RUNNER_TEMP\ort\Privacy.md" (Join-Path $stage "ONNXRUNTIME-PRIVACY.md")
           @"
           UMDF $version
           Corresponding source code:
