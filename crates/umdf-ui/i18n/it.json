@@ -73,6 +73,8 @@
     "col_similarity": "Somiglianza",
     "col_size": "Dimensione",
     "empty_list": "L'elenco delle corrispondenze è vuoto.",
+    "filter_placeholder": "Filtra per percorso o regex (es. _sin-fecha)",
+    "filter_no_match": "Nessun gruppo corrisponde al filtro.",
     "preview": "Anteprima",
     "save_layout": "Salva vista",
     "original": "Originale",
@@ -480,6 +482,14 @@
     {
       "kind": 2,
       "text": "1 ruota l'anteprima dell'originale e 2 quella del duplicato. La rotazione è solo visiva e non viene scritta nel file."
+    },
+    {
+      "kind": 0,
+      "text": "Filtrare l'elenco delle corrispondenze"
+    },
+    {
+      "kind": 2,
+      "text": "Il campo filtro sopra l'elenco mostra solo i gruppi in cui il percorso di almeno una foto (cartella o nome file) corrisponde al testo o all'espressione regolare. Ad esempio, `_sin-fecha` mostra i gruppi con un membro in quella cartella. La ricerca non distingue maiuscole e minuscole; un'espressione non valida viene trattata come testo normale. Le azioni e i pulsanti multipli si applicano solo alle righe visibili quando un filtro è attivo."
     }
   ]
 }

@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.6.9"
+version = "0.6.10"
 edition = "2021"
 rust-version = "1.92"
 license = "GPL-3.0-only"
@@ -28,6 +28,7 @@ thiserror = "1"
 trash = "5"
 walkdir = "2"
 rayon = "1"
+regex = "1"
 
 [profile.release]
 lto = "thin"

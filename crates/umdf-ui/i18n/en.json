@@ -73,6 +73,8 @@
     "col_similarity": "Similarity",
     "col_size": "Size",
     "empty_list": "The match list is empty.",
+    "filter_placeholder": "Filter by path or regex (e.g. _sin-fecha)",
+    "filter_no_match": "No groups match the filter.",
     "preview": "Preview",
     "save_layout": "Save layout",
     "original": "Original",
@@ -480,6 +482,14 @@
     {
       "kind": 2,
       "text": "1 rotates the original preview and 2 the duplicate. Rotation is display-only and is not written to the file."
+    },
+    {
+      "kind": 0,
+      "text": "Filtering the match list"
+    },
+    {
+      "kind": 2,
+      "text": "The filter box above the list keeps only groups where at least one photo path (folder or file name) matches the text or regular expression. For example, `_sin-fecha` shows groups with a member in that folder. Matching is case-insensitive; an invalid expression is treated as plain text. Actions and bulk buttons apply only to the visible rows while a filter is active."
     }
   ]
 }

@@ -5491,7 +5491,7 @@ dependencies = [
 
 [[package]]
 name = "umdf-cli"
-version = "0.6.9"
+version = "0.6.10"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5502,7 +5502,7 @@ dependencies = [
 
 [[package]]
 name = "umdf-core"
-version = "0.6.9"
+version = "0.6.10"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5520,13 +5520,14 @@ dependencies = [
 
 [[package]]
 name = "umdf-ui"
-version = "0.6.9"
+version = "0.6.10"
 dependencies = [
  "anyhow",
  "chrono",
  "dirs",
  "image",
  "rayon",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",

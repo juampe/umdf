@@ -73,6 +73,8 @@
     "col_similarity": "Semelhança",
     "col_size": "Tamanho",
     "empty_list": "A lista de correspondências está vazia.",
+    "filter_placeholder": "Filtrar por caminho ou regex (ex. _sin-fecha)",
+    "filter_no_match": "Nenhum grupo corresponde ao filtro.",
     "preview": "Pré-visualização",
     "save_layout": "Guardar vista",
     "original": "Original",
@@ -480,6 +482,14 @@
     {
       "kind": 2,
       "text": "1 roda a pré-visualização do original e 2 a do duplicado. A rotação é apenas visual e não é escrita no ficheiro."
+    },
+    {
+      "kind": 0,
+      "text": "Filtrar a lista de correspondências"
+    },
+    {
+      "kind": 2,
+      "text": "A caixa de filtro acima da lista mostra apenas os grupos em que o caminho de pelo menos uma foto (pasta ou nome do ficheiro) corresponde ao texto ou à expressão regular. Por exemplo, `_sin-fecha` mostra os grupos com um membro nessa pasta. A pesquisa ignora maiúsculas e minúsculas; uma expressão inválida é tratada como texto simples. As ações e os botões em massa aplicam-se apenas às linhas visíveis enquanto um filtro estiver ativo."
     }
   ]
 }

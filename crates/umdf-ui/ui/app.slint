@@ -128,6 +128,8 @@ export struct Strings {
     col_similarity: string,
     col_size: string,
     empty_list: string,
+    filter_placeholder: string,
+    filter_no_match: string,
 
     preview: string,
     save_layout: string,
@@ -187,6 +189,8 @@ export struct RowItem {
     keep-codes: string,
     /// This row shows a manually chosen reference instead of the policy keep.
     starred: bool,
+    /// Visible with the current match-list filter.
+    matches-filter: bool,
     original-thumb: image,
     duplicate-thumb: image,
 }
@@ -521,6 +525,8 @@ export component AppWindow inherits Window {
         col_similarity: "Similarity",
         col_size: "Size",
         empty_list: "The match list is empty.",
+        filter_placeholder: "Filter by path or regex (e.g. _sin-fecha)",
+        filter_no_match: "No groups match the filter.",
         preview: "Preview",
         original: "Original",
         duplicate: "Duplicate",
@@ -541,6 +547,8 @@ export component AppWindow inherits Window {
     in-out property <[FolderItem]> folders;
     in-out property <[BrowserEntry]> browser-entries;
     in-out property <[RowItem]> rows;
+    in-out property <int> visible-count: 0;
+    in-out property <string> filter-text: "";
     in-out property <[HelpLine]> help-lines;
 
     in-out property <int> folder-selected: -1;
@@ -675,6 +683,7 @@ export component AppWindow inherits Window {
     callback star-row(int);
     callback out-row(int);
     callback ignore-group(int);
+    callback filter-changed(string);
     callback apply-all(string);
     callback confirm-apply();
     callback confirm-cancel();
@@ -1165,6 +1174,12 @@ export component AppWindow inherits Window {
                             Rectangle { horizontal-stretch: 1; }
                             Text { text: root.stage; color: Theme.accent; font-size: 11px; vertical-alignment: center; }
                         }
+                        LineEdit {
+                            text <=> root.filter-text;
+                            placeholder-text: root.strings.filter_placeholder;
+                            height: 30px;
+                            edited(text) => { root.filter-changed(text); }
+                        }
                         Rectangle {
                             height: 6px;
                             border-radius: 3px;
@@ -1186,14 +1201,14 @@ export component AppWindow inherits Window {
                                 label: root.strings.trash_all;
                                 minw: 132px;
                                 bg: Theme.soft;
-                                enabled: root.rows.length > 0;
+                                enabled: root.visible-count > 0;
                                 clicked => { root.apply-all("trash"); }
                             }
                             FlatButton {
                                 label: root.strings.move_all;
                                 minw: 90px;
                                 bg: Theme.soft;
-                                enabled: root.rows.length > 0;
+                                enabled: root.visible-count > 0;
                                 clicked => { root.apply-all("move"); }
                             }
                             FlatButton {
@@ -1202,7 +1217,7 @@ export component AppWindow inherits Window {
                                 fg: Theme.danger;
                                 bg: Theme.danger_bg;
                                 hover: Theme.danger_hover;
-                                enabled: root.rows.length > 0;
+                                enabled: root.visible-count > 0;
                                 clicked => { root.apply-all("delete"); }
                             }
                             Text {
@@ -1268,7 +1283,8 @@ export component AppWindow inherits Window {
                                     root.request-thumbnails(self.content-y, self.visible-height);
                                 }
                                 for row[i] in root.rows : Rectangle {
-                                    height: root.row-height;
+                                    height: row.matches-filter ? root.row-height : 0px;
+                                    clip: true;
                                     background: i == root.selected-row
                                         ? Theme.selected
                                         : (Math.mod(i, 2) == 0 ? Theme.card : Theme.soft);
@@ -1317,8 +1333,8 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        if root.rows.length == 0 : Text {
-                            text: root.strings.empty_list;
+                        if root.visible-count == 0 : Text {
+                            text: root.filter-text == "" ? root.strings.empty_list : root.strings.filter_no_match;
                             color: Theme.faint;
                             horizontal-alignment: center;
                             font-size: 12px;

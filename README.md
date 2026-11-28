@@ -58,9 +58,9 @@ is disabled and the UI explains how to install ONNX Runtime and set
 
 | Format | Command |
 |---|---|
-| `.deb` | `sudo apt install ./umdf_0.6.9_amd64.deb` |
-| `.rpm` | `sudo dnf install ./umdf-0.6.9-1.x86_64.rpm` |
-| `.AppImage` | `chmod +x umdf-0.6.9-x86_64.AppImage && ./umdf-0.6.9-x86_64.AppImage` |
+| `.deb` | `sudo apt install ./umdf_0.6.10_amd64.deb` |
+| `.rpm` | `sudo dnf install ./umdf-0.6.10-1.x86_64.rpm` |
+| `.AppImage` | `chmod +x umdf-0.6.10-x86_64.AppImage && ./umdf-0.6.10-x86_64.AppImage` |
 | `.tar.gz` | extract and run `umdf` / `umdf-ui`; bundles ONNX Runtime |
 
 The packages install `umdf` and `umdf-ui`, a desktop entry, icons and the
@@ -310,7 +310,9 @@ Layout is a modern light/dark card design:
   hover, a path field and **Show hidden**.
 * **Folders to scan** always shows the added folders with their full path.
 * **Match list** with stage, progress, bulk actions, thumbnails, 38 px rows and
-  a soft selection tint plus a left accent bar.
+  a soft selection tint plus a left accent bar. A filter box narrows the list
+  to groups whose photo paths match text or a regular expression; actions then
+  apply only to the visible rows.
 * **Preview** with both pictures, file information, the originality score and
   reasons, a compact move destination with **Browse…**, and Trash/Move/Delete.
 * **Delete in chain**: after Trash / Move / Delete the next row is selected

@@ -4,6 +4,23 @@ All notable changes to UMDF are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.10] - 2026-11-28
+
+### Added
+
+- A filter box above the match list keeps only the groups where at least one
+  photo path (folder or file name) matches the typed text or regular
+  expression. For example, `_sin-fecha` shows the groups that have a member in
+  that folder. Matching is case-insensitive, a group is kept whole when any of
+  its members matches, and an invalid expression is treated as plain text
+  instead of breaking the list.
+- With a filter active, the row actions, the bulk buttons, `o`, `g` and the
+  arrow keys only touch the visible groups; hidden groups and their files are
+  left untouched. The filter is view-only: it never changes scan results or
+  manual choices, and it survives a rescan.
+- Help in all ten languages explains the filter and its interaction with the
+  row actions.
+
 ## [0.6.9] - 2026-11-14
 
 ### Added

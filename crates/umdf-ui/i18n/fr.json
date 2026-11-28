@@ -73,6 +73,8 @@
     "col_similarity": "Similarité",
     "col_size": "Taille",
     "empty_list": "La liste des correspondances est vide.",
+    "filter_placeholder": "Filtrer par chemin ou regex (ex. _sin-fecha)",
+    "filter_no_match": "Aucun groupe ne correspond au filtre.",
     "preview": "Aperçu",
     "save_layout": "Enregistrer la vue",
     "original": "Original",
@@ -480,6 +482,14 @@
     {
       "kind": 2,
       "text": "1 fait pivoter l'aperçu de l'original et 2 celui du doublon. La rotation est uniquement visuelle et n'est pas écrite dans le fichier."
+    },
+    {
+      "kind": 0,
+      "text": "Filtrer la liste des correspondances"
+    },
+    {
+      "kind": 2,
+      "text": "Le champ de filtre au-dessus de la liste ne garde que les groupes dont le chemin d'au moins une photo (dossier ou nom de fichier) correspond au texte ou à l'expression régulière. Par exemple, `_sin-fecha` affiche les groupes ayant un membre dans ce dossier. La recherche ignore la casse ; une expression invalide est traitée comme du texte simple. Les actions et les boutons groupés ne s'appliquent qu'aux lignes visibles lorsqu'un filtre est actif."
     }
   ]
 }

@@ -835,6 +835,7 @@ fn main() -> anyhow::Result<()> {
         let rows = rows.clone();
         let lang = lang.clone();
         let cache = cache.clone();
+        let preview_gen = preview_gen.clone();
         ui.on_star_row(move |index| {
             let Some(ui) = ui_handle.upgrade() else {
                 return;
@@ -906,8 +907,10 @@ fn main() -> anyhow::Result<()> {
                 let reason = tr.manual_reference_reason();
                 ui.set_keep_confidence(tr.strings().manual_reference.clone());
                 ui.set_keep_reason(reason.into());
-                ui.invoke_select_row(index);
             }
+            // A new reference changes every path in the group, so the rows
+            // that match the filter must be recomputed.
+            apply_filter(&ui, &rows, &tr, &preview_gen);
         });
     }
 
@@ -997,6 +1000,24 @@ fn main() -> anyhow::Result<()> {
             ui.set_status(tr.status_out_group(paths.len()).into());
             advance_after_removal(&ui, &rows, &tr, first, &preview_gen);
             update_counters(&ui, &rows, &tr, &ui_stats, removed_bytes);
+        });
+    }
+
+    // ---- match-list filter (view only) --------------------------------------
+    {
+        let ui_handle = ui.as_weak();
+        let rows = rows.clone();
+        let lang = lang.clone();
+        let preview_gen = preview_gen.clone();
+        ui.on_filter_changed(move |text| {
+            let Some(ui) = ui_handle.upgrade() else {
+                return;
+            };
+            // Keep the model property authoritative even if the widget's
+            // two-way binding has not settled yet.
+            ui.set_filter_text(text);
+            let tr = Tr::new(lang.get());
+            apply_filter(&ui, &rows, &tr, &preview_gen);
         });
     }
 
@@ -1359,6 +1380,11 @@ fn main() -> anyhow::Result<()> {
             let Some(row) = rows.row_data(index as usize) else {
                 return;
             };
+            // A row hidden by the match-list filter cannot be previewed: the
+            // preview must always describe something the user can see.
+            if !row.matches_filter {
+                return;
+            }
             ui.set_selected_row(index);
             ui.set_preview_left_rotation(0);
             ui.set_preview_right_rotation(0);
@@ -1405,19 +1431,32 @@ fn main() -> anyhow::Result<()> {
             let Some(ui) = ui_handle.upgrade() else {
                 return;
             };
-            let count = rows.row_count();
+            let count = rows.row_count() as i32;
             if count == 0 {
                 return;
             }
             let current = ui.get_selected_row();
-            let next = if current < 0 {
+            let mut next = if current < 0 {
                 0
             } else {
-                (current + delta).clamp(0, count as i32 - 1)
+                (current + delta).clamp(0, count - 1)
             };
-            if next != current {
-                ui.invoke_select_row(next);
+            // Hidden rows (filtered out) must never receive the selection, so
+            // arrow keys walk the visible list even though rows stay in the
+            // model.
+            while next >= 0
+                && next < count
+                && !rows
+                    .row_data(next as usize)
+                    .map(|row| row.matches_filter)
+                    .unwrap_or(false)
+            {
+                next += if delta >= 0 { 1 } else { -1 };
             }
+            if next < 0 || next >= count || next == current {
+                return;
+            }
+            ui.invoke_select_row(next);
         });
     }
 
@@ -1536,6 +1575,7 @@ fn main() -> anyhow::Result<()> {
 
             rows.set_vec(Vec::new());
             ui.set_selected_row(-1);
+            ui.set_visible_count(0);
             ui.set_busy(true);
             ui.set_paused(false);
             set_progress(&ui, 0.0);
@@ -1628,6 +1668,7 @@ fn main() -> anyhow::Result<()> {
         let ui_stats = ui_stats.clone();
         let scan_started = scan_started.clone();
         let paused = paused.clone();
+        let preview_gen = preview_gen.clone();
         pump.start(
             slint::TimerMode::Repeated,
             std::time::Duration::from_millis(100),
@@ -1656,7 +1697,16 @@ fn main() -> anyhow::Result<()> {
                         Ok(report) => {
                             let stopped = stopped || report.stats.cancelled;
                             write_skipped_log(&report);
-                            apply_report(&ui, &rows, &report, &tr, &thumbs, &thumb_gen, &ui_stats);
+                            apply_report(
+                                &ui,
+                                &rows,
+                                &report,
+                                &tr,
+                                &thumbs,
+                                &thumb_gen,
+                                &ui_stats,
+                                &preview_gen,
+                            );
                             if demo_select {
                                 ui.invoke_select_row(0);
                             }
@@ -1905,7 +1955,7 @@ fn main() -> anyhow::Result<()> {
                 return;
             };
             let tr = Tr::new(lang.get());
-            let count = rows.row_count();
+            let count = visible_rows(&rows);
             if count == 0 {
                 ui.set_status(tr.status_nothing_to_apply().into());
                 return;
@@ -1952,6 +2002,12 @@ fn main() -> anyhow::Result<()> {
                 let Some(row) = rows.row_data(i) else {
                     continue;
                 };
+                // A filter narrows what the user is looking at, so bulk
+                // actions must not touch the hidden groups.
+                if !row.matches_filter {
+                    kept.push(row);
+                    continue;
+                }
                 let path = PathBuf::from(row.duplicate_path.as_str());
                 let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
                 let ok = match verb {
@@ -1972,17 +2028,10 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             rows.set_vec(kept);
-            ui.set_selected_row(-1);
             update_counters(&ui, &rows, &tr, &ui_stats, bytes);
-            if rows.row_count() == 0 {
-                preview_gen.fetch_add(1, Ordering::SeqCst);
-                ui.set_preview_left(slint::Image::default());
-                ui.set_preview_right(slint::Image::default());
-                ui.set_preview_left_info(tr.no_picture().into());
-                ui.set_preview_right_info(tr.no_picture().into());
-                ui.set_keep_confidence("".into());
-                ui.set_keep_reason("".into());
-            }
+            // Bulk actions do not choose a successor row; show the empty
+            // preview rather than the files that just left the list.
+            clear_selection_preview(&ui, &tr, &preview_gen);
             ui.set_status(tr.bulk_done(done, verb, &human_bytes(bytes), failed).into());
         });
     }
@@ -2017,6 +2066,11 @@ fn main() -> anyhow::Result<()> {
                     ui.invoke_start();
                 }
             });
+        }
+    }
+    if let Some(pos) = args.iter().position(|a| a == "--demo-filter") {
+        if let Some(text) = args.get(pos + 1) {
+            ui.set_filter_text(text.as_str().into());
         }
     }
     if args.iter().any(|a| a == "--demo-browser") {
@@ -2585,6 +2639,7 @@ fn write_skipped_log(report: &ScanReport) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_report(
     ui: &AppWindow,
     rows: &Rc<VecModel<RowItem>>,
@@ -2593,6 +2648,7 @@ fn apply_report(
     thumb_cache: &Arc<Mutex<HashMap<String, Option<ThumbData>>>>,
     thumb_gen: &Arc<AtomicU64>,
     ui_stats: &RefCell<UiStats>,
+    preview_gen: &AtomicU64,
 ) {
     let mut model: Vec<RowItem> = Vec::new();
     let mut jobs: Vec<(usize, String, String)> = Vec::new();
@@ -2638,6 +2694,7 @@ fn apply_report(
                     group.keep_reasons.join(",").into()
                 },
                 starred: group.manual_reference,
+                matches_filter: true,
                 original_thumb: slint::Image::default(),
                 duplicate_thumb: slint::Image::default(),
             });
@@ -2687,6 +2744,10 @@ fn apply_report(
             ui.set_keep_reason(row.keep_reason.clone());
         }
     }
+
+    // A filter typed before the scan still applies to the new rows, so the
+    // user can rescan while looking at one kind of group.
+    apply_filter(ui, rows, tr, preview_gen);
 }
 
 fn spawn_thumbnails(
@@ -2891,6 +2952,25 @@ fn quiet_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command 
     cmd
 }
 
+/// Number of rows currently visible under the match-list filter.
+fn visible_rows(rows: &VecModel<RowItem>) -> usize {
+    rows.iter().filter(|row| row.matches_filter).count()
+}
+
+/// Clear the selection and both preview panes.
+fn clear_selection_preview(ui: &AppWindow, tr: &Tr, preview_gen: &AtomicU64) {
+    // Invalidate any in-flight preview decode so it cannot repaint the
+    // cleared panes.
+    preview_gen.fetch_add(1, Ordering::SeqCst);
+    ui.set_selected_row(-1);
+    ui.set_preview_left(slint::Image::default());
+    ui.set_preview_right(slint::Image::default());
+    ui.set_preview_left_info(tr.no_picture().into());
+    ui.set_preview_right_info(tr.no_picture().into());
+    ui.set_keep_confidence("".into());
+    ui.set_keep_reason("".into());
+}
+
 /// Keep the status-bar counters honest after rows leave the list.
 fn update_counters(
     ui: &AppWindow,
@@ -2904,6 +2984,108 @@ fn update_counters(
     state.reclaimable = state.reclaimable.saturating_sub(removed_bytes);
     ui.set_found_label(tr.duplicates_found(state.found).into());
     ui.set_space_label(tr.reclaimable(&human_bytes(state.reclaimable)).into());
+    ui.set_visible_count(visible_rows(rows) as i32);
+}
+
+/// Match the filter text against a path. A valid regular expression is used
+/// as-is; an invalid one falls back to a case-insensitive substring search, so
+/// typing "[" never leaves the list in a broken state.
+enum FilterMatcher {
+    Regex(regex::Regex),
+    Literal(String),
+}
+
+impl FilterMatcher {
+    fn new(query: &str) -> Self {
+        match regex::RegexBuilder::new(query)
+            .case_insensitive(true)
+            .build()
+        {
+            Ok(regex) => Self::Regex(regex),
+            Err(_) => Self::Literal(query.to_lowercase()),
+        }
+    }
+
+    fn matches(&self, path: &str) -> bool {
+        // Users may type either separator; match the raw path and a
+        // forward-slash normalised copy.
+        let normalized = path.replace('\\', "/");
+        match self {
+            Self::Regex(regex) => regex.is_match(path) || regex.is_match(&normalized),
+            Self::Literal(needle) => {
+                path.to_lowercase().contains(needle) || normalized.to_lowercase().contains(needle)
+            }
+        }
+    }
+}
+
+/// Groups with at least one member path matching `matcher`. A group is kept
+/// whole, so filtering "sin-fecha" shows every row of that group.
+fn matching_groups(rows: &VecModel<RowItem>, matcher: &FilterMatcher) -> HashSet<String> {
+    let mut groups = HashSet::new();
+    for row in rows.iter() {
+        if matcher.matches(row.original_path.as_str())
+            || matcher.matches(row.duplicate_path.as_str())
+        {
+            groups.insert(row.group.to_string());
+        }
+    }
+    groups
+}
+
+/// Recompute which rows belong to a matching group.
+fn apply_filter(ui: &AppWindow, rows: &VecModel<RowItem>, tr: &Tr, preview_gen: &AtomicU64) {
+    let query = ui.get_filter_text().trim().to_string();
+    let matcher = (!query.is_empty()).then(|| FilterMatcher::new(&query));
+    let matching_groups = matcher
+        .as_ref()
+        .map(|matcher| matching_groups(rows, matcher))
+        .unwrap_or_default();
+
+    let mut visible = 0usize;
+    for i in 0..rows.row_count() {
+        let Some(mut row) = rows.row_data(i) else {
+            continue;
+        };
+        let matches = matcher
+            .as_ref()
+            .map(|_| matching_groups.contains(row.group.as_str()))
+            .unwrap_or(true);
+        if row.matches_filter != matches {
+            row.matches_filter = matches;
+            rows.set_row_data(i, row);
+        }
+        if matches {
+            visible += 1;
+        }
+    }
+    ui.set_visible_count(visible as i32);
+
+    let selected = ui.get_selected_row();
+    let selected_visible = selected >= 0
+        && rows
+            .row_data(selected as usize)
+            .map(|row| row.matches_filter)
+            .unwrap_or(false);
+    if selected_visible {
+        return;
+    }
+    if visible == 0 {
+        clear_selection_preview(ui, tr, preview_gen);
+        return;
+    }
+    // After a filter change, show the first matching group instead of keeping
+    // an invisible selection. With no filter and no selection (for example
+    // right after a scan) leave the preview empty.
+    if selected >= 0 || !query.is_empty() {
+        if let Some(first) = (0..rows.row_count()).find(|i| {
+            rows.row_data(*i)
+                .map(|row| row.matches_filter)
+                .unwrap_or(false)
+        }) {
+            ui.invoke_select_row(first as i32);
+        }
+    }
 }
 
 /// Remove every row that belongs to `group`, returning the lowest removed
@@ -2933,9 +3115,9 @@ fn take_group_rows(rows: &VecModel<RowItem>, group: &str) -> (Option<usize>, Has
     (first, paths, removed_bytes)
 }
 
-/// After deleting/trashing/moving the row at `removed_index`, select the row
-/// that took its place (or the last one) and load its preview, so the user can
-/// keep pressing Delete while visually comparing.
+/// After deleting/trashing/moving the row at `removed_index`, select the next
+/// row that is still visible (skipping rows hidden by the filter) and load its
+/// preview, so the user can keep pressing Delete while visually comparing.
 fn advance_after_removal(
     ui: &AppWindow,
     rows: &VecModel<RowItem>,
@@ -2944,20 +3126,22 @@ fn advance_after_removal(
     preview_gen: &AtomicU64,
 ) {
     let count = rows.row_count();
-    if count == 0 {
-        // Invalidate any in-flight preview decode so it cannot repaint the
-        // cleared panes.
-        preview_gen.fetch_add(1, Ordering::SeqCst);
-        ui.set_selected_row(-1);
-        ui.set_preview_left(slint::Image::default());
-        ui.set_preview_right(slint::Image::default());
-        ui.set_preview_left_info(tr.no_picture().into());
-        ui.set_preview_right_info(tr.no_picture().into());
-        ui.set_keep_confidence("".into());
-        ui.set_keep_reason("".into());
-    } else {
-        let next = removed_index.min(count - 1);
-        ui.invoke_select_row(next as i32);
+    let next = (removed_index..count)
+        .find(|i| {
+            rows.row_data(*i)
+                .map(|row| row.matches_filter)
+                .unwrap_or(false)
+        })
+        .or_else(|| {
+            (0..removed_index.min(count)).rev().find(|i| {
+                rows.row_data(*i)
+                    .map(|row| row.matches_filter)
+                    .unwrap_or(false)
+            })
+        });
+    match next {
+        Some(next) => ui.invoke_select_row(next as i32),
+        None => clear_selection_preview(ui, tr, preview_gen),
     }
 }
 
@@ -3238,6 +3422,7 @@ mod tests {
             keep_pct: 100.0,
             keep_codes: "".into(),
             starred: false,
+            matches_filter: true,
             original_thumb: slint::Image::default(),
             duplicate_thumb: slint::Image::default(),
         }
@@ -3280,5 +3465,38 @@ mod tests {
         assert_eq!(bytes, 28);
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn filter_matches_text_and_regex_on_any_member_path() {
+        let rows = VecModel::from(vec![
+            row("1", "/photos/_sin-fecha/keep.jpg", "/photos/2021/keep.jpg"),
+            row("2", "/photos/2021/other.jpg", "/photos/2022/other.jpg"),
+        ]);
+
+        let text = FilterMatcher::new("SIN-FECHA");
+        assert!(text.matches("/photos/_sin-fecha/keep.jpg"));
+        assert!(!text.matches("/photos/2021/keep.jpg"));
+
+        let regex = FilterMatcher::new(r"20\d\d/other\.jpg$");
+        assert!(regex.matches("/photos/2022/other.jpg"));
+        assert!(!regex.matches("/photos/2021/keep.jpg"));
+
+        // Group 1 is kept whole even though only its original path matches.
+        assert_eq!(
+            matching_groups(&rows, &text),
+            HashSet::from(["1".to_string()])
+        );
+        assert_eq!(
+            matching_groups(&rows, &regex),
+            HashSet::from(["2".to_string()])
+        );
+    }
+
+    #[test]
+    fn invalid_regex_is_used_as_literal_text() {
+        let matcher = FilterMatcher::new("[unclosed");
+        assert!(matcher.matches("/photos/[unclosed/x.jpg"));
+        assert!(!matcher.matches("/photos/other/x.jpg"));
     }
 }

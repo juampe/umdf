@@ -73,6 +73,8 @@
     "col_similarity": "Similitud",
     "col_size": "Tamaño",
     "empty_list": "La lista de coincidencias está vacía.",
+    "filter_placeholder": "Filtrar por ruta o regex (p. ej. _sin-fecha)",
+    "filter_no_match": "Ningún grupo coincide con el filtro.",
     "preview": "Vista previa",
     "save_layout": "Guardar vista",
     "original": "Original",
@@ -480,6 +482,14 @@
     {
       "kind": 2,
       "text": "1 rota la vista previa del original y 2 la del duplicado. La rotación es solo visual y no se escribe en el archivo."
+    },
+    {
+      "kind": 0,
+      "text": "Filtrar la lista de coincidencias"
+    },
+    {
+      "kind": 2,
+      "text": "El cuadro de filtro sobre la lista deja solo los grupos en los que la ruta de al menos una foto (carpeta o nombre de archivo) coincide con el texto o la expresión regular. Por ejemplo, `_sin-fecha` muestra los grupos con algún miembro en esa carpeta. La búsqueda no distingue mayúsculas y minúsculas; si la expresión no es válida se trata como texto normal. Las acciones y los botones masivos solo se aplican a las filas visibles mientras hay un filtro activo."
     }
   ]
 }

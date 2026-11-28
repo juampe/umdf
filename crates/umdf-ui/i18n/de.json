@@ -73,6 +73,8 @@
     "col_similarity": "Ähnlichkeit",
     "col_size": "Größe",
     "empty_list": "Die Trefferliste ist leer.",
+    "filter_placeholder": "Nach Pfad oder Regex filtern (z. B. _sin-fecha)",
+    "filter_no_match": "Keine Gruppe entspricht dem Filter.",
     "preview": "Vorschau",
     "save_layout": "Ansicht speichern",
     "original": "Original",
@@ -480,6 +482,14 @@
     {
       "kind": 2,
       "text": "1 dreht die Vorschau des Originals und 2 die des Duplikats. Die Drehung ist nur visuell und wird nicht in die Datei geschrieben."
+    },
+    {
+      "kind": 0,
+      "text": "Übereinstimmungsliste filtern"
+    },
+    {
+      "kind": 2,
+      "text": "Das Filterfeld über der Liste zeigt nur Gruppen, bei denen der Pfad mindestens eines Fotos (Ordner oder Dateiname) zum Text oder regulären Ausdruck passt. Zum Beispiel zeigt `_sin-fecha` Gruppen mit einem Mitglied in diesem Ordner. Die Suche ignoriert Groß-/Kleinschreibung; ein ungültiger Ausdruck wird als normaler Text behandelt. Aktionen und Sammelbuttons gelten bei aktivem Filter nur für die sichtbaren Zeilen."
     }
   ]
 }
