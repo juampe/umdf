@@ -29,6 +29,11 @@ if [ "$ORT_LIB_DIR" != "-" ] && [ -d "$ORT_LIB_DIR" ]; then
         \( -name 'libonnxruntime*.so*' -o -name 'libonnxruntime*.dylib' -o -name 'onnxruntime.dll' \) \
         -exec cp -a {} "$ROOT/usr/lib/umdf/lib/" \;
     ORT_ROOT=$(dirname "$ORT_LIB_DIR")
+    # The NuGet package keeps the licences at its root and the libraries in
+    # runtimes/<rid>/native, so walk up until the licence is found.
+    while [ "$ORT_ROOT" != "/" ] && [ ! -f "$ORT_ROOT/LICENSE" ]; do
+        ORT_ROOT=$(dirname "$ORT_ROOT")
+    done
     [ -f "$ORT_ROOT/LICENSE" ] && cp "$ORT_ROOT/LICENSE" "$ROOT/usr/share/doc/umdf/ONNXRUNTIME-LICENSE"
     [ -f "$ORT_ROOT/ThirdPartyNotices.txt" ] && cp "$ORT_ROOT/ThirdPartyNotices.txt" "$ROOT/usr/share/doc/umdf/ONNXRUNTIME-THIRD-PARTY-NOTICES.txt"
     [ -f "$ORT_ROOT/Privacy.md" ] && cp "$ORT_ROOT/Privacy.md" "$ROOT/usr/share/doc/umdf/ONNXRUNTIME-PRIVACY.md"

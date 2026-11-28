@@ -21,6 +21,10 @@ if [ -n "$ORT_LIB_DIR" ] && [ -d "$ORT_LIB_DIR" ]; then
     mkdir -p "$APP_DIR/Contents/MacOS/lib"
     cp -a "$ORT_LIB_DIR/." "$APP_DIR/Contents/MacOS/lib/"
     ORT_ROOT=$(dirname "$ORT_LIB_DIR")
+    # The NuGet package keeps its licences at the package root.
+    while [ "$ORT_ROOT" != "/" ] && [ ! -f "$ORT_ROOT/LICENSE" ]; do
+        ORT_ROOT=$(dirname "$ORT_ROOT")
+    done
     [ -f "$ORT_ROOT/LICENSE" ] && cp "$ORT_ROOT/LICENSE" "$APP_DIR/Contents/Resources/ONNXRUNTIME-LICENSE"
     [ -f "$ORT_ROOT/ThirdPartyNotices.txt" ] && cp "$ORT_ROOT/ThirdPartyNotices.txt" "$APP_DIR/Contents/Resources/ONNXRUNTIME-THIRD-PARTY-NOTICES.txt"
 fi
